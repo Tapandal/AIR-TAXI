@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#030a12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Harbour Hopper">
 <title>Harbour Hopper · Sydney eVTOL Air Taxi Simulator</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
 <style>
@@ -38,16 +43,48 @@ input[type=password],input[type=text],select{width:100%;padding:11px 12px;border
 button{cursor:pointer;font:600 13px system-ui,sans-serif;padding:11px 18px;border-radius:9px;border:1px solid var(--line);background:#0d2a42;color:#e8f6ff}
 button.primary{background:linear-gradient(135deg,#12b9d6,#1b6ee8);border-color:transparent}
 #err{color:var(--r);min-height:18px;margin-top:8px}
-#touch{display:none}
-#touch button{position:fixed;z-index:4;width:48px;height:48px;padding:0;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none}
-.hidden{display:none!important}
-@media (max-width:620px){#warn{top:34%}}
-@media (max-width:820px),(pointer:coarse){
- #mission{width:200px;font-size:11px;padding:7px 9px}#mission b{font-size:12px}
- #guide{width:auto;max-width:220px}#map{display:none}
- #power{width:150px;left:auto;right:12px;bottom:auto;top:64px;font-size:11px;padding:7px 9px}
- #touch{display:block}
+#touch,#help{display:none}
+html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#cesium,#cesium canvas{touch-action:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input{-webkit-user-select:text;user-select:text}
+@media (max-width:820px) and (pointer:fine){#map{display:none}#mission{width:220px}#guide{width:auto}#power{width:200px}}
+
+/* ── phones and tablets ── */
+body.touch #guide,body.touch #map{display:none}
+body.touch #touch{display:block}
+body.touch .panel{padding:6px 10px;font-size:11px;line-height:1.35}
+body.touch h4{display:none}
+body.touch #mission{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));width:min(56vw,230px)}
+body.touch #mission b{font-size:12px}
+body.touch #power{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));left:auto;bottom:auto;width:min(36vw,160px)}
+body.touch #warn{top:212px}
+.stick{position:fixed;z-index:4;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,rgba(6,16,28,.35),rgba(6,16,28,.65));border:1.5px solid var(--line);touch-action:none;bottom:calc(30px + env(safe-area-inset-bottom))}
+#stickL{left:calc(12px + env(safe-area-inset-left))}
+#stickR{right:calc(12px + env(safe-area-inset-right))}
+.stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(95,240,255,.32);border:2px solid var(--c);pointer-events:none}
+.stick span{position:absolute;font:700 9px system-ui;letter-spacing:.06em;color:#bfe9ff;pointer-events:none;white-space:nowrap}
+.stick .t{top:7px;left:50%;transform:translateX(-50%)}
+.stick .b{bottom:7px;left:50%;transform:translateX(-50%)}
+.stick .l{left:6px;top:50%;transform:translateY(-50%)}
+.stick .r{right:6px;top:50%;transform:translateY(-50%)}
+#bar{position:fixed;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(172px + env(safe-area-inset-bottom));display:flex;gap:6px}
+#bar button,#sheet button{background:var(--bg);touch-action:none}
+#bar button{height:44px;min-width:52px;padding:0 8px;font-size:11px}
+#bar button.on{background:#12b9d6;color:#021018}
+#sheet{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,92vw);max-height:90%;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+#sheet button{min-height:44px}
+@media (orientation:landscape){
+ body.touch #mission{width:min(27vw,210px)}
+ body.touch #power{width:min(21vw,150px)}
+ body.touch #warn{top:96px}
+ .stick{width:120px;height:120px}
+ #bar{bottom:calc(24px + env(safe-area-inset-bottom))}
+ #bar button{min-width:48px}
 }
+.cesium-viewer-bottom{left:50%!important;transform:translateX(-50%);bottom:env(safe-area-inset-bottom)!important;white-space:nowrap;padding:0!important;z-index:1}
+#loading{text-align:center}
+.hidden{display:none!important}
 </style>
 </head>
 <body>
@@ -79,6 +116,8 @@ button.primary{background:linear-gradient(135deg,#12b9d6,#1b6ee8);border-color:t
 
 <div id="start" class="modal"><div class="card">
   <h1>Harbour Hopper</h1>
+  <div id="loading" class="hidden"><p>Using your saved token. Loading Sydney…</p><button id="change">Change token</button></div>
+  <div id="form">
   <p>Sydney eVTOL air taxi simulator. Paste a free <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">Cesium ion access token</a> (scope <b>assets:read</b> is enough). It is stored only in this browser.</p>
   <input id="token" type="password" placeholder="Cesium ion access token" autocomplete="off">
   <p style="font-size:11px;margin-top:-4px">Tip: in ion, restrict the token to your GitHub Pages URL.</p>
@@ -94,15 +133,24 @@ button.primary{background:linear-gradient(135deg,#12b9d6,#1b6ee8);border-color:t
     <button id="demo">Practice mode (no token)</button>
     <button id="forget">Forget token</button>
   </div>
+  </div>
   <div id="err"></div>
   <p style="font-size:11px">Practice mode uses a flat globe and invented blocks. It is not real Sydney terrain or buildings. Vertiports and missions are fictional; do not use for navigation.</p>
 </div></div>
+
+<div id="help" class="modal"><div class="card"><h1>Phone controls</h1>
+<p><b>Left stick</b>: up climbs and takes off, down descends (push gently for a soft landing), left and right turn the nose.<br><b>Right stick</b>: up flies forward or dives, down slows or climbs, left and right roll.<br><b>SPD + / −</b>: hold to set cruise speed.<br><b>HOVER</b>: stop and hold position. <b>CAM</b>: change view (drag and pinch in orbit).<br>Turn the phone sideways for the widest view.</p><button class="primary" id="helpClose">Got it</button></div></div>
 
 <div id="result" class="modal hidden"><div class="card" id="resultCard"></div></div>
 
 <script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
 <script type="module">
+/* Optional: paste your Cesium ion token between the quotes and no device will ever be asked for it.
+   It is then visible to anyone who views the page, so in ion give it only assets:read
+   and set "Allowed URLs" to your GitHub Pages address. */
+const CONFIG = { ionToken: '' };
+
 const C = window.Cesium;
 const $ = s => document.querySelector(s);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
@@ -112,6 +160,12 @@ const approach = (v,target,rate) => v + clamp(target-v,-rate,rate);
 const rad = d => d*Math.PI/180, deg = r => r*180/Math.PI;
 const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
 const store = { get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}, del(k){try{localStorage.removeItem(k)}catch{}} };
+
+const TOUCH = matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints>1 && Math.min(screen.width,screen.height)<900);
+if(TOUCH) document.body.classList.add('touch');
+const GFX = TOUCH ? {res:Math.min(window.devicePixelRatio||1,2), msaa:4, shadow:2048, shadowDist:1800, globeSSE:1.5, tiles:300, bSSE:6, bytes:400e6}
+                  : {res:1.5,  msaa:4, shadow:2048, shadowDist:2500, globeSSE:1.6, tiles:400, bSSE:12, bytes:536e6};
+const AXIS = {up:0, yaw:0, pitch:0, roll:0};   // analogue thumbstick input, -1..1
 
 /* ───────── constants & aircraft spec ───────── */
 const KT = 0.514444, FT = 0.3048, G = 9.80665, R_E = 6378137;
@@ -395,15 +449,16 @@ async function initWorld(token, choice, assetId){
   if(token){
     status('Loading Cesium World Terrain…');
     terrainProvider = await C.createWorldTerrainAsync({requestWaterMask:true, requestVertexNormals:true});
+    saveToken(token);   // accepted by ion, so keep it even if a later step fails
   } else { terrainProvider = new C.EllipsoidTerrainProvider(); geoid = 0; buildingShader.setUniform('u_base',0); }
 
   viewer = new C.Viewer('cesium', {terrainProvider, baseLayer:false, animation:false, timeline:false, baseLayerPicker:false, geocoder:false,
     homeButton:false, sceneModePicker:false, navigationHelpButton:false, fullscreenButton:false, infoBox:false, selectionIndicator:false,
-    shadows:true, msaaSamples:4, scene3DOnly:true});
+    shadows:true, msaaSamples:GFX.msaa, scene3DOnly:true});
   scene = viewer.scene;
   viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
   scene.screenSpaceCameraController.enableInputs = false;
-  viewer.resolutionScale = Math.min(window.devicePixelRatio||1, 1.5) / (window.devicePixelRatio||1);
+  viewer.resolutionScale = Math.min(window.devicePixelRatio||1, GFX.res) / (window.devicePixelRatio||1);
   viewer.useBrowserRecommendedResolution = false;
 
   status('Loading imagery…');
@@ -414,12 +469,12 @@ async function initWorld(token, choice, assetId){
 
   const globe = scene.globe;
   globe.enableLighting = true; globe.showWaterEffect = true; globe.depthTestAgainstTerrain = true;
-  globe.maximumScreenSpaceError = 1.6; globe.tileCacheSize = 400;
+  globe.maximumScreenSpaceError = GFX.globeSSE; globe.tileCacheSize = GFX.tiles;
   globe.baseColor = C.Color.fromCssColorString('#173247');
   scene.fog.enabled = true; scene.fog.density = 0.00012; scene.fog.minimumBrightness = 0.02;
   scene.atmosphere.dynamicLighting = C.DynamicAtmosphereLightingType.SUNLIGHT;
   scene.skyAtmosphere.perFragmentAtmosphere = true;
-  viewer.shadowMap.size = 2048; viewer.shadowMap.softShadows = true; viewer.shadowMap.maximumDistance = 2500;
+  viewer.shadowMap.size = GFX.shadow; viewer.shadowMap.softShadows = true; viewer.shadowMap.maximumDistance = GFX.shadowDist;
   viewer.shadowMap.darkness = 0.42;
   viewer.terrainShadows = C.ShadowMode.RECEIVE_ONLY;
   scene.postProcessStages.fxaa.enabled = true;
@@ -429,7 +484,8 @@ async function initWorld(token, choice, assetId){
     buildings = await C.createOsmBuildingsAsync();
     buildings.customShader = buildingShader;
     buildings.shadows = C.ShadowMode.ENABLED;
-    buildings.maximumScreenSpaceError = 12;
+    buildings.maximumScreenSpaceError = GFX.bSSE;
+    buildings.cacheBytes = GFX.bytes; buildings.maximumCacheOverflowBytes = GFX.bytes/2;
     scene.primitives.add(buildings);
   } else await addPracticeCity();
 
@@ -575,11 +631,11 @@ function surfaceHeight(){
 function step(dt){
   if(!S.onGround && S.kwh<=0){ toast('BATTERY DEPLETED · emergency descent','r'); }
   const dead = S.kwh<=0;
-  let up = key('Space','ArrowUp') - key('ShiftLeft','ShiftRight','ArrowDown');
+  let up = clamp(key('Space','ArrowUp') - key('ShiftLeft','ShiftRight','ArrowDown') + AXIS.up, -1, 1);
   const fine = key('KeyX');
-  const pitchIn = key('KeyW') - key('KeyS');           // +1 = nose down
-  const rollIn = key('KeyD') - key('KeyA');
-  const yawIn = key('KeyE') - key('KeyQ');
+  const pitchIn = clamp(key('KeyW') - key('KeyS') + AXIS.pitch, -1, 1);           // +1 = nose down
+  const rollIn = clamp(key('KeyD') - key('KeyA') + AXIS.roll, -1, 1);
+  const yawIn = clamp(key('KeyE') - key('KeyQ') + AXIS.yaw, -1, 1);
   const lever = key('KeyR') - key('KeyF');
   if(pitchIn||rollIn||yawIn||lever) S.autoHover=false;
   if(dead){ up=-1; S.vCmd=Math.min(S.vCmd,20); }
@@ -590,7 +646,7 @@ function step(dt){
 
   if(S.onGround){
     S.v=S.vlat=S.vz=S.vCmd=S.pitch=S.roll=S.gamma=0; S.gForce=1;
-    const spool = up>0 && !dead;
+    const spool = up>.3 && !dead;
     S.rpm = approach(S.rpm, spool?1:0.12, dt*(spool?1.2:.4));
     if(yawIn && !dead) { S.rpm=Math.max(S.rpm,.5); S.hdg+=yawIn*rad(25)*dt; }
     if(spool && S.rpm>.85){ S.onGround=false; S.vz=.6; S.h+=.15; onTakeoff(); }
@@ -617,7 +673,7 @@ function step(dt){
     /* flight path & vertical speed */
     const gammaCmd = -pitchIn*rad(8)*w;
     S.gamma = approach(S.gamma, gammaCmd, rad(6)*dt);
-    let climb = up>0 ? lerp(5.1,6,w) : up<0 ? -lerp(3.0,6,w) : 0;
+    let climb = up*(up>0 ? lerp(5.1,6,w) : lerp(3.0,6,w));
     if(fine) climb=-1.2;
     if(S.autoHover && !up && !fine) climb=0;
     let vzCmd = climb + S.v*Math.sin(S.gamma);
@@ -816,7 +872,7 @@ function tape(x,y,h,value,stepV,pxPer,label,right){
 function drawHUD(){
   ctx.clearRect(0,0,W,H);
   if(!plane) return;
-  const small=W<820||H<560, cx=W/2, cy=H/2;
+  const small=TOUCH||W<820||H<560, cx=W/2, cy=H/2, port=H>W;
   const cockpit=camMode==='cockpit';
   if(cockpit){ // canopy frame
     ctx.fillStyle='rgba(8,12,18,.93)';
@@ -824,7 +880,7 @@ function drawHUD(){
     line(0,H*.8,W*.13,0,'rgba(12,18,26,.95)',20); line(W,H*.8,W*.87,0,'rgba(12,18,26,.95)',20);
   }
   /* attitude indicator / pitch ladder */
-  const R=cockpit?(small?80:120):(small?60:86), ay=cockpit?cy:H*(W<620?.44:.27), px=R/22;
+  const R=cockpit?(small?70:120):(small?56:86), ay=cockpit?(TOUCH?H*.42:cy):TOUCH?H*(port?.37:.4):H*.27, px=R/22;
   ctx.save(); ctx.translate(cx,ay); ctx.globalAlpha=cockpit?1:.55;
   ctx.beginPath(); ctx.rect(-R,-R*.8,R*2,R*1.6); ctx.clip();
   ctx.rotate(-S.roll); const pd=deg(S.pitch);
@@ -839,8 +895,8 @@ function drawHUD(){
   ctx.moveTo(Math.sin(rr)*(R-2),-Math.cos(rr)*(R-2)); ctx.lineTo(Math.sin(rr-.06)*(R-12),-Math.cos(rr-.06)*(R-12)); ctx.lineTo(Math.sin(rr+.06)*(R-12),-Math.cos(rr+.06)*(R-12)); ctx.fill();
   ctx.restore();
   /* heading tape */
-  const hw=small?190:360, hy=W<620?Math.max(200,H*.27):small?12:14, hx=cx-hw/2, hd=(deg(S.hdg)+360)%360;
-  if(!small||W>620){
+  const hw=small?200:360, hy=port&&(TOUCH||W<620)?104:small?10:14, hx=cx-hw/2, hd=(deg(S.hdg)+360)%360;
+  {
     box(hx,hy,hw,30);
     ctx.save(); ctx.beginPath(); ctx.rect(hx,hy,hw,30); ctx.clip();
     for(let a=Math.floor((hd-50)/5)*5; a<hd+50; a+=5){ const x=cx+(a-hd)*hw/90, n=(a+360)%360;
@@ -853,7 +909,10 @@ function drawHUD(){
   const mc={HOVER:'#6dffa8',TRANSITION:'#ffc454',CRUISE:'#5ff0ff'}[mode]||'#dff6ff';
   box(cx-78,hy+54,156,24,'rgba(4,16,28,.7)',mc); text(mode+(S.autoHover?' · AH':''),cx,hy+67,13,mc);
   /* tapes */
-  const th=small?170:270, ty=cy-th/2+(small?12:0), lx=small?8:Math.max(16,cx-360), rx=small?W-102:Math.min(W-118,cx+300);
+  const th=TOUCH?Math.min(150,H*.4):small?170:270;
+  const ty=TOUCH?(port?H*.44-th/2:H*.5-th/2-8):cy-th/2+(small?12:0);
+  const lx=TOUCH?(port?6:Math.max(150,W*.2)):small?8:Math.max(16,cx-360);
+  const rx=TOUCH?(port?W-102:Math.min(W-244,W*.8-94)):small?W-102:Math.min(W-118,cx+300);
   const msl=(S.h-SPEC.gear-geoid)/FT, vsi=S.vz/FT*60, kt=Math.abs(S.v)/KT;
   tape(lx,ty,th,kt,10,3.2,'IAS kt',false);
   text(`${Math.round(kt*1.852)} km/h`, lx+31, ty+th+12, 12);
@@ -862,7 +921,7 @@ function drawHUD(){
   text(`AGL ${Math.max(0,Math.round(S.agl/FT))} ft`, rx+31, ty+th+12, 12, !S.onGround&&S.agl<500*FT?'#ffc454':'#dff6ff');
   const vx=rx+68; box(vx,ty,26,th); const vy=ty+th/2 - clamp(vsi/1500,-1,1)*(th/2-8);
   line(vx+4,ty+th/2,vx+22,ty+th/2,'#aee9ff',1); line(vx+13,ty+th/2,vx+13,vy,vsi<-300&&S.agl<100*FT?'#ff5d6c':'#6dffa8',8);
-  text(`${vsi>=0?'+':''}${Math.round(vsi/10)*10}`, vx+2, ty+th+12, 11); text('fpm',vx+4,ty-10,10,'#5ff0ff');
+  text(`${vsi>=0?'+':''}${Math.round(vsi/10)*10}`, vx+2, ty+th+(TOUCH?28:12), 11); text('fpm',vx+4,ty-10,10,'#5ff0ff');
   drawMarker(small);
 }
 function drawMarker(){
@@ -873,8 +932,9 @@ function drawMarker(){
   const behind=C.Cartesian3.dot(to,cam.directionWC)<0;
   let w = behind?undefined:C.SceneTransforms.worldToWindowCoordinates(scene,world);
   let x,y,off=false;
-  if(w && w.x>40 && w.x<W-40 && w.y>110 && w.y<H-40){ x=w.x; y=w.y; }
-  else{ const rx=C.Cartesian3.dot(to,cam.rightWC), uy=C.Cartesian3.dot(to,cam.upWC); const a=Math.atan2(-uy,rx||1e-3); x=W/2+Math.cos(a)*W*.3; y=H/2+Math.sin(a)*H*.3; off=true;
+  const inset = TOUCH ? (H>W?110:W*.2+110) : 40;
+  if(w && w.x>inset && w.x<W-inset && w.y>110 && w.y<H-40){ x=w.x; y=w.y; }
+  else{ const rx=C.Cartesian3.dot(to,cam.rightWC), uy=C.Cartesian3.dot(to,cam.upWC); const a=Math.atan2(-uy,rx||1e-3); x=W/2+Math.cos(a)*W*(TOUCH?.17:.3); y=H/2+Math.sin(a)*H*.3; off=true;
     ctx.save(); ctx.translate(x,y); ctx.rotate(a); ctx.fillStyle='#ff6ad5'; ctx.beginPath(); ctx.moveTo(30,0); ctx.lineTo(14,-9); ctx.lineTo(14,9); ctx.fill(); ctx.restore(); }
   ctx.save(); ctx.translate(x,y); ctx.rotate(Math.PI/4); ctx.strokeStyle='#ff6ad5'; ctx.lineWidth=2.5; ctx.strokeRect(-9,-9,18,18); ctx.restore();
   const km=dist(p,S)/1000;
@@ -901,7 +961,10 @@ function toast(m,c='a'){ toastMsg=m; toastCol=c; toastT=4; }
 function panels(dt){
   const pct=S.kwh/SPEC.usableKWh*100;
   const reserve=14, km=Math.max(0,S.kwh-reserve)/1.3;
-  $('#power').innerHTML=`<h4>Battery</h4><div class="row"><b style="font-size:20px">${pct.toFixed(0)}%</b><span>${S.kwh.toFixed(1)} kWh</span></div>
+  if(TOUCH) $('#power').innerHTML=`<div class="row"><b style="font-size:15px">${pct.toFixed(0)}%</b><span>${Math.min(80,km).toFixed(0)} km</span></div>
+   <div class="bar"><i style="width:${pct}%;background:var(--${pct<15?'r':pct<35?'a':'g'})"></i></div>
+   <div class="row"><span>${S.charging?'Charging':Math.round(S.kw)+' kW'}</span><span>${Math.round(deg(S.tilt))}°</span></div>`;
+  else $('#power').innerHTML=`<h4>Battery</h4><div class="row"><b style="font-size:20px">${pct.toFixed(0)}%</b><span>${S.kwh.toFixed(1)} kWh</span></div>
    <div class="bar"><i style="width:${pct}%;background:var(--${pct<15?'r':pct<35?'a':'g'})"></i></div>
    <div class="row"><span>${S.charging?'Charging (×time)':'Draw'}</span><span>${S.charging?'+':''}${Math.round(S.charging?SPEC.chargeKWhPerSec*3600:S.kw)} kW</span></div>
    <div class="row"><span>Range est.</span><span>${Math.min(80,km).toFixed(0)} km</span></div>
@@ -909,9 +972,10 @@ function panels(dt){
   if(M.from){
     const km2=(dist(M.from,M.to)/1000).toFixed(1);
     const need=km2*1.15+38;
-    const state={boarding:S.pad===M.from?`Passengers boarding… ${Math.ceil(M.timer)}`:`Fly to ${M.from.short} to pick up`, ready:S.pad===M.from?'Ready. Hold Space to lift off.':`Return to ${M.from.short} for pickup`,
-      enroute:`En route · comfort ${Math.round(SC?.comfort??100)}`, done:'Complete. Press N.'}[M.phase];
-    $('#mission').innerHTML=`<h4>Dispatch #${M.n} · ${lightMode}</h4><b>${M.title}</b><small>${M.from.name} → ${M.to.name}</small><small>${km2} km · needs ≈${Math.min(118,need).toFixed(0)} kWh</small><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
+    const state={boarding:S.pad===M.from?`Passengers boarding… ${Math.ceil(M.timer)}`:`Fly to ${M.from.short} to pick up`, ready:S.pad===M.from?(TOUCH?'Ready. Push left stick up.':'Ready. Hold Space to lift off.'):`Return to ${M.from.short} for pickup`,
+      enroute:`En route · comfort ${Math.round(SC?.comfort??100)}`, done:TOUCH?'Complete.':'Complete. Press N.'}[M.phase];
+    if(TOUCH) $('#mission').innerHTML=`<b>${M.from.short} → ${M.to.short} · ${km2} km</b><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
+    else $('#mission').innerHTML=`<h4>Dispatch #${M.n} · ${lightMode}</h4><b>${M.title}</b><small>${M.from.name} → ${M.to.name}</small><small>${km2} km · needs ≈${Math.min(118,need).toFixed(0)} kWh</small><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
   }
   const w=[]; const msl=(S.h-geoid)/FT;
   if(!S.onGround){
@@ -932,6 +996,7 @@ function panels(dt){
 /* ══════════ procedural audio ══════════ */
 let audio=null, muted=false;
 function initAudio(){
+  if(audio){ audio.a.resume(); return; }
   try{
     const a=new (window.AudioContext||window.webkitAudioContext)(), master=a.createGain(), lp=a.createBiquadFilter();
     master.gain.value=0; lp.type='lowpass'; lp.frequency.value=900; lp.connect(master); master.connect(a.destination);
@@ -956,33 +1021,91 @@ function updateAudio(){
 /* ══════════ input ══════════ */
 let paused=false, quality=true;
 function command(code){
-  if(code==='KeyC'){ camMode=CAMS[(CAMS.indexOf(camMode)+1)%3]; zoom=camMode==='orbit'?22:24; toast('Camera: '+camMode+(camMode==='orbit'?' (drag to orbit, wheel to zoom)':''),'c'); }
+  if(code==='KeyC'){ camMode=CAMS[(CAMS.indexOf(camMode)+1)%3]; zoom=camMode==='orbit'?22:24; toast('Camera: '+camMode+(camMode==='orbit'?(TOUCH?' (drag, pinch)':' (drag to orbit, wheel to zoom)'):''),'c'); }
   else if(code==='KeyL'){ setLighting(LIGHTS[(LIGHTS.indexOf(lightMode)+1)%3]); toast('Lighting: '+lightMode,'c'); }
   else if(code==='KeyH' && !S.onGround){ S.autoHover=!S.autoHover; toast(S.autoHover?'Auto-hover: decelerating and holding height':'Auto-hover off','g'); }
   else if(code==='KeyN'){ if(S.onGround) newMission(); else toast('Land before requesting a new mission'); }
   else if(code==='KeyM') muted=!muted;
   else if(code==='KeyP') paused=!paused;
   else if(code==='Backspace'){ placeAt(S.lastPad); lastSample=undefined; if(M.phase==='enroute') newMission(); }
-  else if(code==='KeyG'){ quality=!quality; viewer.shadows=quality; scene.fog.enabled=quality; scene.msaaSamples=quality?4:1; if(buildings) buildings.maximumScreenSpaceError=quality?12:24; toast('Graphics: '+(quality?'high':'performance'),'c'); }
+  else if(code==='KeyG'){ quality=!quality; viewer.shadows=quality; scene.fog.enabled=quality; scene.msaaSamples=quality?GFX.msaa:1; if(buildings) buildings.maximumScreenSpaceError=quality?GFX.bSSE:Math.min(GFX.bSSE*1.6,10); toast('Graphics: '+(quality?'high':'performance'),'c'); }
 }
 function bindInput(){
   addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return; if(['Space','ArrowUp','ArrowDown','Backspace'].includes(e.code)) e.preventDefault(); keys.add(e.code); if(!e.repeat) command(e.code); });
   addEventListener('keyup',e=>keys.delete(e.code));
-  addEventListener('blur',()=>keys.clear());
-  const el=$('#cesium'); let drag=null;
-  el.addEventListener('pointerdown',e=>drag=[e.clientX,e.clientY]);
-  addEventListener('pointerup',()=>drag=null); addEventListener('pointercancel',()=>drag=null);
-  el.addEventListener('pointermove',e=>{ if(!drag||camMode!=='orbit') return; orbit.h+=(e.clientX-drag[0])*.008; orbit.p=clamp(orbit.p-(e.clientY-drag[1])*.006,-1.45,.35); drag=[e.clientX,e.clientY]; });
+  addEventListener('blur',releaseInputs);
+  const el=$('#cesium'), pts=new Map(); let pinch=0;
+  el.addEventListener('pointerdown',e=>pts.set(e.pointerId,[e.clientX,e.clientY]));
+  const drop=e=>{ pts.delete(e.pointerId); pinch=0; };
+  addEventListener('pointerup',drop); addEventListener('pointercancel',drop);
+  el.addEventListener('pointermove',e=>{
+    const prev=pts.get(e.pointerId); if(!prev) return;
+    pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size===2){ const [a,b]=[...pts.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if(pinch) zoom=clamp(zoom*pinch/Math.max(d,1),14,220); pinch=d; return; }
+    if(camMode!=='orbit') return; orbit.h+=(e.clientX-prev[0])*.008; orbit.p=clamp(orbit.p-(e.clientY-prev[1])*.006,-1.45,.35); });
   el.addEventListener('wheel',e=>{ e.preventDefault(); zoom=clamp(zoom*Math.exp(e.deltaY*.001),14,220); },{passive:false});
-  const T=$('#touch');
-  const B=(label,code,css,once)=>{ const b=document.createElement('button'); b.textContent=label; b.style.cssText=css; T.appendChild(b);
-    b.addEventListener('pointerdown',e=>{e.preventDefault(); b.setPointerCapture(e.pointerId); if(once) command(code); else {keys.add(code); S.autoHover=false;}});
-    ['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,()=>keys.delete(code))); };
-  B('W','KeyW','left:62px;bottom:128px'); B('S','KeyS','left:62px;bottom:24px'); B('A','KeyA','left:10px;bottom:76px'); B('D','KeyD','left:114px;bottom:76px');
-  B('Q','KeyQ','left:10px;bottom:128px'); B('E','KeyE','left:114px;bottom:128px');
-  B('▲','Space','right:10px;bottom:128px'); B('▼','ShiftLeft','right:10px;bottom:76px'); B('▽ fine','KeyX','right:10px;bottom:24px');
-  B('R+','KeyR','right:62px;bottom:128px'); B('F−','KeyF','right:62px;bottom:76px');
-  B('H','KeyH','right:62px;bottom:24px',true); B('C','KeyC','right:114px;bottom:24px',true); B('L','KeyL','right:114px;bottom:76px',true); B('N','KeyN','right:114px;bottom:128px',true);
+  if(TOUCH) buildTouch();
+}
+
+const releaseAll=[];
+function makeStick(id, labels, apply){
+  const d=document.createElement('div'); d.id=id; d.className='stick';
+  d.innerHTML=`<span class="t">${labels[0]}</span><span class="b">${labels[1]}</span><span class="l">${labels[2]}</span><span class="r">${labels[3]}</span><i></i>`;
+  $('#touch').appendChild(d);
+  const knob=d.querySelector('i'); let active=null;
+  const curve=v=>Math.abs(v)<.18?0:Math.sign(v)*(Math.abs(v)-.18)/.82;
+  const move=e=>{ const r=d.getBoundingClientRect(), max=r.width*.36;
+    let x=e.clientX-r.left-r.width/2, y=e.clientY-r.top-r.height/2; const l=Math.hypot(x,y);
+    if(l>max){ x*=max/l; y*=max/l; }
+    knob.style.transform=`translate(${x}px,${y}px)`; apply(curve(x/max), curve(-y/max)); };
+  const end=()=>{ active=null; knob.style.transform=''; apply(0,0); };
+  d.addEventListener('pointerdown',e=>{ e.preventDefault(); active=e.pointerId; d.setPointerCapture(e.pointerId); move(e); });
+  d.addEventListener('pointermove',e=>{ if(e.pointerId===active) move(e); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>d.addEventListener(n,e=>{ if(e.pointerId===active) end(); }));
+  releaseAll.push(end);
+}
+function buildTouch(){
+  makeStick('stickL',['CLIMB','DESCEND','⟲','⟳'],(x,y)=>{AXIS.yaw=x; AXIS.up=y;});
+  makeStick('stickR',['FORWARD','BACK','◀','▶'],(x,y)=>{AXIS.roll=x; AXIS.pitch=y;});
+  const bar=document.createElement('div'); bar.id='bar'; $('#touch').appendChild(bar);
+  const sheet=document.createElement('div'); sheet.id='sheet'; sheet.className='panel hidden'; $('#touch').appendChild(sheet);
+  const button=(parent,label,fn)=>{ const b=document.createElement('button'); b.textContent=label; parent.appendChild(b); b.addEventListener('click',()=>fn(b)); return b; };
+  const hold=(label,code)=>{ const b=button(bar,label,()=>{});
+    b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); keys.add(code); b.classList.add('on'); });
+    const up=()=>{ keys.delete(code); b.classList.remove('on'); };
+    ['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,up)); releaseAll.push(up); };
+  hold('SPD −','KeyF'); hold('SPD +','KeyR');
+  button(bar,'HOVER',()=>command('KeyH'));
+  button(bar,'CAM',()=>command('KeyC'));
+  button(bar,'MENU',()=>sheet.classList.toggle('hidden'));
+  const item=(label,fn)=>button(sheet,label,()=>{ sheet.classList.add('hidden'); fn(); });
+  item('Time of day',()=>command('KeyL')); item('New mission',()=>command('KeyN'));
+  item('Reset to pad',()=>command('Backspace')); item('Graphics',()=>command('KeyG'));
+  item('Sound on/off',()=>command('KeyM')); item('Pause / resume',()=>command('KeyP'));
+  if(document.documentElement.requestFullscreen) item('Full screen',()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{}); });
+  item('Controls help',()=>$('#help').style.display='flex');
+  item('Change token',()=>{ if(confirm('Remove the saved token and go back to the start screen?')) changeToken(); });
+  item('Close',()=>{});
+  $('#helpClose').onclick=()=>{ $('#help').style.display='none'; store.set('hh_helped','1'); };
+  if(!store.get('hh_helped')) $('#help').style.display='flex';
+}
+function releaseInputs(){ keys.clear(); releaseAll.forEach(f=>f()); }
+
+/* ══════════ device care ══════════ */
+function saveToken(t){ if(!CONFIG.ionToken && t){ store.set('hh_token',t); if(store.get('hh_token')!==t) status('This browser is blocking storage (private mode?), so the token cannot be remembered.'); navigator.storage?.persist?.(); } }
+function changeToken(){ store.del('hh_token'); location.href=location.pathname+'?setup'; }
+let wake=null;
+async function keepAwake(){ try{ wake=await navigator.wakeLock?.request('screen'); }catch{} }
+function deviceCare(){
+  keepAwake();
+  document.addEventListener('visibilitychange',()=>{ releaseInputs(); if(document.hidden) audio?.a.suspend(); else { audio?.a.resume(); keepAwake(); } });
+  // browsers only allow sound after a touch or key press (needed when the game starts by itself)
+  ['pointerdown','keydown'].forEach(n=>addEventListener(n,()=>initAudio(),{capture:true}));
+  addEventListener('contextmenu',e=>e.preventDefault()); addEventListener('gesturestart',e=>e.preventDefault());
+  const fail=()=>{ store.set('hh_lowgfx','1'); paused=true; const d=document.createElement('div'); d.className='modal';
+    d.innerHTML='<div class="card"><h1>Graphics stopped</h1><p>The device ran short of graphics memory. Reloading will use performance settings.</p><button class="primary">Reload</button></div>';
+    d.querySelector('button').onclick=()=>location.reload(); document.body.appendChild(d); };
+  scene.canvas.addEventListener('webglcontextlost',fail); scene.renderError.addEventListener(fail);
 }
 
 /* ══════════ main ══════════ */
@@ -990,7 +1113,7 @@ async function start(token){
   $('#go').disabled=$('#demo').disabled=true;
   try{
     await initWorld(token, $('#imagery').value, $('#assetId').value);
-    if(token){ store.set('hh_token',token); }
+    store.set('hh_imagery',$('#imagery').value); store.set('hh_asset',$('#assetId').value);
     await placePads();
     status('Rolling out aircraft…');
     plane=await loadModel(aircraftNodes(), {shadows:C.ShadowMode.ENABLED, incrementallyLoadTextures:false});
@@ -1001,12 +1124,15 @@ async function start(token){
     for(let i=0;i<6;i++) names.push('tilt'+i,'spin'+i,'discT'+i,'lift'+i,'discL'+i);
     for(const n of names){ nodes[n]=plane.getNode(n); rest[n]=C.Matrix4.getTranslation(nodes[n].originalMatrix,new C.Cartesian3()); }
     placeAt(PADS[0]); camHdg=S.hdg;
-    setLighting('golden'); bindInput(); newMission();
+    setLighting('golden'); bindInput(); deviceCare(); newMission();
+    if(store.get('hh_lowgfx')==='1') command('KeyG');
     $('#start').classList.add('hidden'); $('#ui').classList.remove('hidden');
     if(matchMedia('(min-width:900px) and (pointer:fine)').matches) $('#guide').open=true;
-    let last=performance.now(), acc=0;
+    let last=performance.now(), acc=0, fpsT=-12, fpsN=0, autoDone=false;
     scene.preUpdate.addEventListener(()=>{
-      const now=performance.now(), dt=Math.min((now-last)/1000,.1); last=now; frame++;
+      const now=performance.now(), raw=(now-last)/1000, dt=Math.min(raw,.1); last=now; frame++;
+      // phones: drop to performance graphics if the frame rate stays low (skips the first loading seconds)
+      if(false){ fpsT+=raw; if(fpsT>0) fpsN++; if(fpsT>6){ if(fpsN/fpsT<22){ command('KeyG'); autoDone=true; } fpsT=0; fpsN=0; } }
       if(!paused){ acc+=dt; while(acc>=1/60){ step(1/60); acc-=1/60; } }
       animate(dt, now/1000); updateCamera(dt); panels(dt); updateAudio();
     });
@@ -1014,16 +1140,26 @@ async function start(token){
     window.__sim={S,M,PADS,keys,step,command,viewer,get plane(){return plane}, set zoom(v){zoom=v}, placeAt, newMission};
   }catch(e){
     console.error(e);
-    status('Could not start: '+(e?.statusCode===401?'Cesium ion rejected this token.':(e?.message||e))+' Reload the page to try again.');
+    $('#loading').classList.add('hidden'); $('#form').classList.remove('hidden');
+    status('Could not start: '+(e?.statusCode===401?'Cesium ion rejected this token.':(e?.message||e))+' Check it and try again.');
     $('#go').disabled=$('#demo').disabled=false;
     if(viewer){ viewer.destroy(); viewer=null; padPrims.length=0; }
   }
 }
-$('#token').value=store.get('hh_token')||'';
-$('#imagery').onchange=e=>$('#assetId').classList.toggle('hidden',e.target.value!=='asset');
+const savedToken = CONFIG.ionToken || store.get('hh_token') || '';
+$('#token').value=savedToken;
+$('#imagery').value=store.get('hh_imagery')||'ion'; $('#assetId').value=store.get('hh_asset')||'';
+const showAsset=()=>$('#assetId').classList.toggle('hidden',$('#imagery').value!=='asset');
+$('#imagery').onchange=showAsset; showAsset();
 $('#go').onclick=()=>{ const t=$('#token').value.trim(); if(!t) return status('Paste a token, or use practice mode.'); initAudio(); start(t); };
 $('#demo').onclick=()=>{ initAudio(); start(null); };
 $('#forget').onclick=()=>{ store.del('hh_token'); $('#token').value=''; status('Token removed from this browser.'); };
+$('#change').onclick=changeToken;
+if(savedToken && !new URLSearchParams(location.search).has('setup')){
+  $('#form').classList.add('hidden'); $('#loading').classList.remove('hidden');
+  if(CONFIG.ionToken) $('#change').classList.add('hidden');
+  start(savedToken);
+}
 </script>
 </body>
 </html>
