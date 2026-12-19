@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Harbour Hopper">
-<title>Harbour Hopper · Sydney eVTOL Air Taxi Simulator</title>
+<title>Harbour Hopper · eVTOL Air Taxi Simulator</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
 <style>
 :root{--c:#5ff0ff;--g:#6dffa8;--a:#ffc454;--r:#ff5d6c;--bg:rgba(6,16,28,.62);--line:rgba(120,220,255,.28)}
@@ -26,7 +26,7 @@ h4{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--c);f
 .bar{height:8px;border-radius:5px;background:#12273a;overflow:hidden;margin:5px 0}
 .bar i{display:block;height:100%;background:var(--g);width:100%}
 .row{display:flex;justify-content:space-between;gap:8px}
-#guide{top:12px;right:12px;width:232px}
+#guide{top:12px;right:12px;width:232px;max-height:calc(100vh - 262px);overflow:auto}
 #guide summary{cursor:pointer;font-size:11px;letter-spacing:.14em;color:var(--c)}
 #guide table{width:100%;margin-top:6px;border-collapse:collapse;font-size:12px}
 #guide td{padding:1px 0;vertical-align:top}
@@ -48,6 +48,7 @@ html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
 #cesium,#cesium canvas{touch-action:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input{-webkit-user-select:text;user-select:text}
+@media (max-height:640px) and (pointer:fine){#map{width:150px;height:150px}#guide{max-height:calc(100vh - 222px)}}
 @media (max-width:820px) and (pointer:fine){#map{display:none}#mission{width:220px}#guide{width:auto}#power{width:200px}}
 
 /* ── phones and tablets ── */
@@ -135,15 +136,15 @@ body.inside:not(.touch) #guide:not([open]){opacity:.85}
     <tr><td>H</td><td>Auto-hover</td></tr>
     <tr><td>B</td><td>Boost (up to 175 kt, heavy battery drain)</td></tr>
     <tr><td>T</td><td>Talk to ATC (request clearance / landing)</td></tr>
-    <tr><td>I</td><td>Listen to ATIS (live Sydney weather)</td></tr>
+    <tr><td>I</td><td>Listen to ATIS (live local weather)</td></tr>
     <tr><td>J / K</td><td>Live radio on-off / next station</td></tr>
     <tr><td>V</td><td>ATC voice on / off</td></tr>
     <tr><td>C</td><td>Chase / cockpit / cabin / orbit</td></tr>
-    <tr><td>L</td><td>Golden / noon / night</td></tr>
     <tr><td>N</td><td>New mission</td></tr>
     <tr><td>⌫</td><td>Reset to last pad</td></tr>
     <tr><td>M / G / P</td><td>Sound / graphics / pause</td></tr>
-    <tr><td>Real ATC</td><td><a href="https://www.liveatc.net/search/?icao=YSSY" target="_blank" rel="noopener" style="color:var(--c)">Sydney tower audio on LiveATC</a></td></tr>
+    <tr><td>City</td><td><a href="?setup" style="color:var(--c)">Change city / settings</a></td></tr>
+    <tr><td>Real ATC</td><td><a id="liveatc" href="https://www.liveatc.net/" target="_blank" rel="noopener" style="color:var(--c)">Real tower audio on LiveATC</a></td></tr>
   </table></details>
   <canvas id="map" class="panel" width="360" height="360"></canvas>
   <div id="radio" class="panel mono"><div class="freq"><span id="com">COM1 —</span><span id="ent"></span></div><div class="log" id="rlog"></div></div>
@@ -154,11 +155,13 @@ body.inside:not(.touch) #guide:not([open]){opacity:.85}
 
 <div id="start" class="modal"><div class="card">
   <h1>Harbour Hopper</h1>
-  <div id="loading" class="hidden"><p>Using your saved token. Loading Sydney…</p><button id="change">Change token</button></div>
+  <div id="loading" class="hidden"><p>Using your saved token. Loading <span id="cityName">your city</span>…</p><button id="change">Change token</button></div>
   <div id="form">
-  <p>Sydney eVTOL air taxi simulator. Paste a free <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">Cesium ion access token</a> (scope <b>assets:read</b> is enough). It is stored only in this browser.</p>
+  <p>eVTOL air taxi simulator over real 3D cities. Paste a free <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">Cesium ion access token</a> (scope <b>assets:read</b> is enough). It is stored only in this browser.</p>
   <input id="token" type="password" placeholder="Cesium ion access token" autocomplete="off">
   <p style="font-size:11px;margin-top:-4px">Tip: in ion, restrict the token to your GitHub Pages URL.</p>
+  <label>City</label>
+  <select id="city"></select>
   <label>World graphics</label>
   <select id="world">
     <option value="google">Google Photorealistic 3D Tiles (most realistic)</option>
@@ -179,7 +182,7 @@ body.inside:not(.touch) #guide:not([open]){opacity:.85}
   </div>
   </div>
   <div id="err"></div>
-  <p style="font-size:11px">Practice mode uses a flat globe and invented blocks. It is not real Sydney terrain or buildings. Vertiports and missions are fictional; do not use for navigation.</p>
+  <p style="font-size:11px">Practice mode uses a flat globe and invented blocks. It is not real terrain or buildings. Vertiports and missions are fictional; do not use for navigation.</p>
 </div></div>
 
 <div id="help" class="modal"><div class="card"><h1>Phone controls</h1>
@@ -221,15 +224,93 @@ const SPEC = {
   gear: 1.36               // model origin to wheel bottom, m
 };
 
-/* ───────── vertiports (fictional game sites) ───────── */
-const PADS = [
-  {id:'SYD', name:'SYD Airport · T1 International', short:'SYD', lat:-33.9351, lon:151.1661, inbound:65},
-  {id:'CQ',  name:'Circular Quay Harbour Vertiport', short:'CQY', lat:-33.8587, lon:151.2140, inbound:200},
-  {id:'BAR', name:'Barangaroo Waterfront', short:'BGR', lat:-33.8606, lon:151.2016, inbound:110},
-  {id:'PAR', name:'Parramatta CBD River/Roof', short:'PAR', lat:-33.8150, lon:151.0011, inbound:90},
-  {id:'WSI', name:'Western Sydney Intl · Badgerys Creek', short:'WSI', lat:-33.8835, lon:150.7130, inbound:50},
-  {id:'MAN', name:'Manly Wharf / Northern Beaches', short:'MLY', lat:-33.8001, lon:151.2848, inbound:345}
-];
+/* ───────── cities and vertiports (fictional game sites; airports are real) ─────────
+   pad: [id, name, short, lat, lon, inbound°, controller, freq, isAirport] */
+const CITIES = {
+  sydney:{name:'Sydney', region:'Greater Sydney', op:'Harbour Air', atis:'Sydney', icao:'YSSY', cc:'AU', state:'New South Wales', geoid:22.5, sea:[-33.85,151.30],
+    arp:{lat:-33.9461, lon:151.1772}, rwy:155, app:['Sydney Approach','124.4'], pads:[
+    ['SYD','SYD Airport · T1 International','SYD',-33.9351,151.1661,65,'Sydney Tower','120.5',1],
+    ['CQ','Circular Quay Harbour Vertiport','CQY',-33.8587,151.2140,200,'Circular Quay Vertiport','122.65'],
+    ['BAR','Barangaroo Waterfront','BGR',-33.8606,151.2016,110,'Barangaroo Vertiport','122.85'],
+    ['PAR','Parramatta CBD River/Roof','PAR',-33.8150,151.0011,90,'Parramatta Vertiport','123.15'],
+    ['WSI','Western Sydney Intl · Badgerys Creek','WSI',-33.8835,150.7130,50,'Western Sydney Tower','118.95',1],
+    ['MAN','Manly Wharf / Northern Beaches','MLY',-33.8001,151.2848,345,'Manly Vertiport','122.35']]},
+  dubai:{name:'Dubai', region:'Dubai', op:'Falcon Air', atis:'Dubai', icao:'OMDB', cc:'AE', geoid:-33, sea:[25.22,55.20],
+    arp:{lat:25.2528, lon:55.3644}, rwy:120, app:['Dubai Approach','124.9'], pads:[
+    ['DXB','DXB Airport · Terminal 3','DXB',25.2528,55.3644,300,'Dubai Tower','118.75',1],
+    ['DTN','Downtown Dubai · Dubai Mall','DTN',25.1972,55.2796,30,'Downtown Vertiport','122.6'],
+    ['PLM','Palm Jumeirah · Atlantis','PLM',25.1304,55.1171,90,'Palm Vertiport','122.8'],
+    ['MAR','Dubai Marina','MAR',25.0805,55.1403,40,'Marina Vertiport','123.1'],
+    ['DCH','Dubai Creek Harbour','DCH',25.2050,55.3480,250,'Creek Vertiport','122.4'],
+    ['DWC','Al Maktoum Intl (DWC)','DWC',24.8960,55.1614,120,'Al Maktoum Tower','119.0',1]]},
+  newyork:{name:'New York', region:'New York City', op:'Empire Air', atis:'Kennedy', icao:'KJFK', cc:'US', state:'New York', geoid:-32, sea:[40.55,-73.90],
+    arp:{lat:40.6413, lon:-73.7781}, rwy:310, app:['New York Approach','132.4'], pads:[
+    ['JFK','JFK Airport · Terminal 4','JFK',40.6441,-73.7822,310,'Kennedy Tower','119.1',1],
+    ['DMH','Downtown Manhattan Heliport','DMH',40.7013,-74.0091,180,'Downtown Vertiport','123.075'],
+    ['E34','East 34th Street Heliport','E34',40.7425,-73.9718,20,'East Side Vertiport','123.05'],
+    ['HDY','Hudson Yards / West 30th','W30',40.7545,-74.0075,200,'West Side Vertiport','123.025'],
+    ['LGA','LaGuardia Airport','LGA',40.7769,-73.8740,40,'LaGuardia Tower','118.7',1],
+    ['EWR','Newark Liberty Airport','EWR',40.6895,-74.1745,220,'Newark Tower','118.3',1]]},
+  losangeles:{name:'Los Angeles', region:'Los Angeles', op:'Pacific Air', atis:'Los Angeles', icao:'KLAX', cc:'US', state:'California', geoid:-35, sea:[33.90,-118.60],
+    arp:{lat:33.9416, lon:-118.4085}, rwy:250, app:['SoCal Approach','124.5'], pads:[
+    ['LAX','LAX Airport · Tom Bradley','LAX',33.9416,-118.4085,250,'Los Angeles Tower','133.9',1],
+    ['DTL','Downtown LA','DTL',34.0522,-118.2437,180,'Downtown Vertiport','122.7'],
+    ['SMO','Santa Monica','SMO',34.0158,-118.4513,210,'Santa Monica Vertiport','120.1'],
+    ['HWD','Hollywood','HWD',34.0928,-118.3287,160,'Hollywood Vertiport','122.9'],
+    ['LGB','Long Beach','LGB',33.8178,-118.1516,300,'Long Beach Vertiport','119.4'],
+    ['BUR','Burbank Airport','BUR',34.2007,-118.3587,150,'Burbank Tower','118.7',1]]},
+  london:{name:'London', region:'Greater London', op:'Thames Air', atis:'Heathrow', icao:'EGLL', cc:'GB', state:'England', geoid:46, sea:[51.49,0.25],
+    arp:{lat:51.4700, lon:-0.4543}, rwy:270, app:['London Control','119.725'], pads:[
+    ['LHR','Heathrow · Terminal 5','LHR',51.4720,-0.4887,90,'Heathrow Tower','118.7',1],
+    ['BAT','Battersea Heliport','BAT',51.4700,-0.1790,250,'Battersea Vertiport','122.9'],
+    ['CWF','Canary Wharf','CWF',51.5054,-0.0235,270,'Canary Wharf Vertiport','123.2'],
+    ['LCY','London City Airport','LCY',51.5048,0.0495,270,'City Tower','118.075',1],
+    ['KGX','Kings Cross','KGX',51.5308,-0.1238,200,'Kings Cross Vertiport','122.4'],
+    ['WEM','Wembley','WEM',51.5560,-0.2796,120,'Wembley Vertiport','122.6']]},
+  singapore:{name:'Singapore', region:'Singapore', op:'Merlion Air', atis:'Changi', icao:'WSSS', cc:'SG', geoid:8, sea:[1.22,103.90],
+    arp:{lat:1.3644, lon:103.9915}, rwy:200, app:['Singapore Approach','119.3'], pads:[
+    ['SIN','Changi Airport · Jewel','SIN',1.3602,103.9898,200,'Changi Tower','118.6',1],
+    ['MBS','Marina Bay','MBY',1.2834,103.8607,90,'Marina Bay Vertiport','122.5'],
+    ['SEN','Sentosa','SEN',1.2494,103.8303,30,'Sentosa Vertiport','122.7'],
+    ['XSP','Seletar Aerospace','XSP',1.4169,103.8677,210,'Seletar Tower','118.45',1],
+    ['JUR','Jurong East','JUR',1.3329,103.7436,90,'Jurong Vertiport','123.0'],
+    ['WDL','Woodlands','WDL',1.4369,103.7865,160,'Woodlands Vertiport','122.9']]},
+  tokyo:{name:'Tokyo', region:'Tokyo', op:'Sakura Air', atis:'Tokyo', icao:'RJTT', cc:'JP', geoid:37, sea:[35.55,139.85],
+    arp:{lat:35.5494, lon:139.7798}, rwy:340, app:['Tokyo Approach','119.1'], pads:[
+    ['HND','Haneda Airport · Terminal 3','HND',35.5494,139.7798,340,'Tokyo Tower','118.1',1],
+    ['SJK','Shinjuku','SJK',35.6896,139.7006,180,'Shinjuku Vertiport','122.6'],
+    ['MRN','Tokyo Station · Marunouchi','TYS',35.6812,139.7671,200,'Marunouchi Vertiport','122.8'],
+    ['ODB','Odaiba Waterfront','ODB',35.6268,139.7756,0,'Odaiba Vertiport','123.1'],
+    ['SBY','Shibuya','SBY',35.6580,139.7016,90,'Shibuya Vertiport','122.4'],
+    ['SKB','Tokyo Heliport · Shin-Kiba','SKB',35.6383,139.8300,250,'Shin-Kiba Vertiport','123.3']]},
+  mumbai:{name:'Mumbai', region:'Mumbai', op:'Sea Link Air', atis:'Mumbai', icao:'VABB', cc:'IN', state:'Maharashtra', geoid:-60, sea:[18.95,72.75],
+    arp:{lat:19.0896, lon:72.8656}, rwy:270, app:['Mumbai Approach','127.9'], pads:[
+    ['BOM','Mumbai Airport · T2','BOM',19.0990,72.8740,270,'Mumbai Tower','118.1',1],
+    ['BKC','Bandra Kurla Complex','BKC',19.0660,72.8681,180,'BKC Vertiport','122.6'],
+    ['NRP','Nariman Point','NRP',18.9256,72.8242,0,'Nariman Vertiport','122.8'],
+    ['JUH','Juhu Aerodrome','JUH',19.0981,72.8342,260,'Juhu Tower','119.3',1],
+    ['PWI','Powai','PWI',19.1176,72.9060,90,'Powai Vertiport','123.1'],
+    ['NMI','Navi Mumbai Airport','NMI',18.9930,73.0710,80,'Navi Mumbai Tower','118.5',1]]}
+};
+let CITY = null, CITY_ID = 'sydney';
+const PADS = [];
+const ARP = {lat:0, lon:0};
+const APP = ['', ''];
+function setCity(id){
+  CITY_ID = CITIES[id] ? id : 'sydney'; CITY = CITIES[CITY_ID];
+  PADS.length = 0;
+  for(const [pid,name,short,lat,lon,inbound,unit,freq,airport] of CITY.pads) PADS.push({id:pid,name,short,lat,lon,inbound,unit,freq,airport:!!airport});
+  Object.assign(ARP, CITY.arp); APP[0]=CITY.app[0]; APP[1]=CITY.app[1];
+  geoid = CITY.geoid; CS = `${CITY.op} {${CSN}}`;
+  const la=PADS.map(p=>p.lat), lo=PADS.map(p=>p.lon);
+  const ctr=C.Cartesian3.fromDegrees((Math.min(...lo)+Math.max(...lo))/2,(Math.min(...la)+Math.max(...la))/2,0);
+  enuFrame = C.Transforms.eastNorthUpToFixedFrame(ctr);
+  enuInv = C.Matrix4.inverseTransformation(enuFrame, new C.Matrix4());
+  enuRotT = C.Matrix3.transpose(C.Matrix4.getMatrix3(enuFrame,new C.Matrix3()), new C.Matrix3());
+  buildingShader.setUniform('u_base', geoid);
+  const a=document.querySelector('#liveatc'); if(a) a.href='https://www.liveatc.net/search/?icao='+CITY.icao;
+}
+const unitOf = pad => [pad.unit, pad.freq];
 const PAD_R = 16;
 
 const enuDelta = (lon0,lat0,lon1,lat1) => ({ e:rad(lon1-lon0)*R_E*Math.cos(rad((lat0+lat1)/2)), n:rad(lat1-lat0)*R_E });
@@ -615,9 +696,7 @@ const sharpenStage = () => new C.PostProcessStage({ name:'hh_grade', uniforms:{u
 
 /* ══════════ world ══════════ */
 let viewer, scene, demoMode=false, buildings=null, photo=null, baseLayer=null, geoid=22.5, worldNote='';
-const enuFrame = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(151.209,-33.8688,0));
-const enuInv = C.Matrix4.inverseTransformation(enuFrame, new C.Matrix4());
-const enuRotT = C.Matrix3.transpose(C.Matrix4.getMatrix3(enuFrame,new C.Matrix3()), new C.Matrix3());
+let enuFrame = C.Matrix4.clone(C.Matrix4.IDENTITY), enuInv = C.Matrix4.clone(C.Matrix4.IDENTITY), enuRotT = C.Matrix3.clone(C.Matrix3.IDENTITY);
 const status = t => $('#err').textContent = t;
 
 async function makeImagery(choice, assetId){
@@ -637,6 +716,8 @@ async function initWorld(token, choice, assetId, world, gkey){
     status('Loading Cesium World Terrain…');
     terrainProvider = await C.createWorldTerrainAsync({requestWaterMask:true, requestVertexNormals:true});
     saveToken(token);   // accepted by ion, so keep it even if a later step fails
+    try{ const t=await withTimeout(C.sampleTerrainMostDetailed(terrainProvider,[C.Cartographic.fromDegrees(CITY.sea[1],CITY.sea[0])]),8000);
+      const h=t?.[0]?.height; if(Number.isFinite(h) && Math.abs(h-CITY.geoid)<40){ geoid=h; buildingShader.setUniform('u_base',geoid); } }catch(e){ console.warn('geoid sample',e); }
   } else { terrainProvider = new C.EllipsoidTerrainProvider(); geoid = 0; buildingShader.setUniform('u_base',0); }
 
   viewer = new C.Viewer('cesium', {terrainProvider, baseLayer:false, animation:false, timeline:false, baseLayerPicker:false, geocoder:false,
@@ -678,7 +759,6 @@ async function initWorld(token, choice, assetId, world, gkey){
         skipLevelOfDetail:false, dynamicScreenSpaceError:false, foveatedScreenSpaceError:false,
         cullRequestsWhileMoving:false, preferLeaves:true, loadSiblings:!TOUCH, progressiveResolutionHeightFraction:0,
         shadows:C.ShadowMode.RECEIVE_ONLY, showCreditsOnScreen:true });
-      photo.customShader = photoShader;
       scene.primitives.add(photo);
       globe.show = false;           // the tiles already contain terrain; hiding the globe stops z-fighting and blurry ground poking through
       scene.skyAtmosphere.show = true;
@@ -710,7 +790,7 @@ async function addPracticeCity(){
   let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const stone=mat(0x999999,0,.8);
   for(const pad of PADS){
-    const g=new Mesh(), big = pad.id==='CQ'||pad.id==='BAR'||pad.id==='PAR';
+    const g=new Mesh(), big = PADS.indexOf(pad)>0 && PADS.indexOf(pad)<4;
     for(let i=-7;i<=7;i++) for(let j=-7;j<=7;j++){
       const e=i*62+rnd()*14, n=j*62+rnd()*14, r=Math.hypot(e,n);
       const brg = Math.atan2(e,n), back = rad(pad.inbound+180);
@@ -736,7 +816,7 @@ async function placePads(){
   await Promise.all(PADS.map(async pad=>{
     const pts=[[0,0]]; for(const r of [8,PAD_R]) for(let k=0;k<8;k++) pts.push([r*Math.sin(k*Math.PI/4), r*Math.cos(k*Math.PI/4)]);
     const cartos = pts.map(([e,n])=>{const o=offset(pad.lon,pad.lat,e,n); return C.Cartographic.fromDegrees(o.lon,o.lat);});
-    let ground = geoid + (pad.id==='WSI'?80:pad.id==='PAR'?15:3), top = ground;
+    let ground = geoid + 3, top = ground;
     if(!demoMode){
       try{
         const t = await withTimeout(C.sampleTerrainMostDetailed(viewer.terrainProvider, cartos.map(c=>c.clone())), 15000);
@@ -797,40 +877,18 @@ function showGates(pad){
   }
 }
 
-/* ══════════ time of day ══════════ */
-const LIGHTS = ['golden','noon','night']; let lightMode='golden';
-function sydneyDate(){
-  const now=new Date();
-  const p=Object.fromEntries(new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Sydney',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,+x.value]));
-  const off=Math.round((Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-now.getTime())/3600000);
-  return hour => new Date(Date.UTC(p.year,p.month-1,p.day)+(hour-off)*3600000);
-}
-function sunElevation(jd){
-  const s=C.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(jd);
-  const m=C.Transforms.computeIcrfToFixedMatrix(jd) || C.Transforms.computeTemeToPseudoFixedMatrix(jd);
-  const f=C.Matrix3.multiplyByVector(m,s,new C.Cartesian3()); C.Cartesian3.normalize(f,f);
-  const up=C.Cartesian3.normalize(C.Cartesian3.fromDegrees(151.209,-33.869),new C.Cartesian3());
-  return deg(Math.asin(C.Cartesian3.dot(f,up)));
-}
-function setLighting(mode){
-  lightMode=mode; const at=sydneyDate(); let when;
-  if(mode==='night') when=at(23);
-  else if(mode==='golden'){ for(let h=15;h<21.5;h+=1/12){ when=at(h); if(sunElevation(C.JulianDate.fromDate(when))<11) break; } }
-  else { let best=-99; for(let h=10;h<15;h+=1/12){ const e=sunElevation(C.JulianDate.fromDate(at(h))); if(e>best){best=e; when=at(h);} } }
+/* ══════════ daylight (always clear day for best visibility) ══════════ */
+let lightMode='day';
+function setLighting(){
+  const now=new Date(), noonUTC=12 - CITY.arp.lon/15 + .75;          // a little after local solar noon
+  const when=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())+noonUTC*3600000);
   viewer.clock.currentTime=C.JulianDate.fromDate(when); viewer.clock.shouldAnimate=true; viewer.clock.multiplier=1;
-  const night=mode==='night', gold=mode==='golden';
-  scene.light = night ? new C.DirectionalLight({direction:C.Matrix4.multiplyByPointAsVector(enuFrame,new C.Cartesian3(.3,-.4,-.85),new C.Cartesian3()), color:C.Color.fromCssColorString('#8fb2ff'), intensity:.5})
-                      : new C.SunLight({intensity: gold?2.6:2.2});
-  scene.globe.enableLighting = !night;
-  baseLayer.brightness = night?.2:gold?.95:1.02; baseLayer.saturation = night?.45:gold?1.18:1.08; baseLayer.contrast = night?1.1:1.06; baseLayer.gamma = 1;
-  buildingShader.setUniform('u_night', night?1:gold?.38:0);
-  photoShader.setUniform('u_night', night?1:0);
-  photoShader.setUniform('u_tint', night?new C.Cartesian3(.55,.68,1.0):gold?new C.Cartesian3(1.12,.95,.78):new C.Cartesian3(1,1,1.02));
-  photoShader.setUniform('u_exp', night?1:gold?.96:1.03);
-  photoShader.setUniform('u_sat', night?.7:gold?1.15:1.12);
-  scene.skyAtmosphere.saturationShift = gold?.12:night?-.45:0;
-  scene.skyAtmosphere.brightnessShift = night?-.82:0;
-  scene.fog.density = night?.00009:.00012;
+  scene.light = new C.SunLight({intensity:2.3});
+  scene.globe.enableLighting = true;
+  baseLayer.brightness = 1.05; baseLayer.saturation = 1.08; baseLayer.contrast = 1.05; baseLayer.gamma = 1;
+  buildingShader.setUniform('u_night', 0);
+  scene.skyAtmosphere.saturationShift = 0; scene.skyAtmosphere.brightnessShift = 0;
+  scene.fog.density = .00006; scene.fog.minimumBrightness = .8;
 }
 
 /* ══════════ aircraft state & physics ══════════ */
@@ -856,8 +914,8 @@ function surfaceHeight(){
     if(h===undefined) h=scene.globe.getHeight(carto);
     if(h!==undefined) lastSample=h;
   }
-  // nothing in Greater Sydney is below sea level; coarse tiles can report otherwise
-  return Math.max(lastSample ?? S.lastPad.ground, geoid-1);
+  // ground is never far below sea level here; coarse tiles can report otherwise
+  return Math.max(lastSample ?? S.lastPad.ground, geoid-4);
 }
 
 function step(dt){
@@ -1270,7 +1328,7 @@ function drawMFD(w,h){
   const P=(lon,lat)=>{ const d=enuDelta(S.lon,S.lat,lon,lat), c=Math.cos(-S.hdg), s=Math.sin(-S.hdg); return [ox+(d.e*c-d.n*s)*sc, oy-(d.e*s+d.n*c)*sc]; };
   ctx.fillStyle='#030b14'; ctx.fillRect(0,0,w,h);
   ctx.strokeStyle='rgba(95,240,255,.18)'; for(const r of [2000,4000,8000]){ ctx.beginPath(); ctx.arc(ox,oy,r*sc,Math.PI,2*Math.PI); ctx.stroke(); }
-  const ctr=P(SYD_ARP.lon,SYD_ARP.lat); ctx.strokeStyle='rgba(255,93,108,.6)'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.arc(ctr[0],ctr[1],7000*sc,0,7); ctx.stroke(); ctx.setLineDash([]);
+  const ctr=P(ARP.lon,ARP.lat); ctx.strokeStyle='rgba(255,93,108,.6)'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.arc(ctr[0],ctr[1],7000*sc,0,7); ctx.stroke(); ctx.setLineDash([]);
   if(M.from&&M.phase!=='done'){ ctx.strokeStyle='#ff6ad5'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(...P(M.from.lon,M.from.lat)); ctx.lineTo(...P(M.to.lon,M.to.lat)); ctx.stroke(); ctx.lineWidth=1; }
   for(const p of PADS){ const [x,y]=P(p.lon,p.lat); const c=p===HL.pick?.pad?'#45ff8a':p===HL.drop?.pad?'#ff4fd0':'#5ff0ff';
     ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x,y,6,0,7); ctx.fill(); text(p.short,x,y-13,12,c,'center',700); }
@@ -1324,16 +1382,18 @@ function drawMarker(){
 const map=$('#map'), mx=map.getContext('2d');
 function drawMap(){
   mx.clearRect(0,0,360,360);
-  const lon0=150.685, lon1=151.315, lat0=-34.02, lat1=-33.72;
-  const P=(lon,lat)=>[(lon-lon0)/(lon1-lon0)*340+10, 350-(lat-lat0)/(lat1-lat0)*200-80];
+  const la=PADS.map(p=>p.lat), lo=PADS.map(p=>p.lon), cl=Math.cos(rad((Math.min(...la)+Math.max(...la))/2));
+  const spanM=Math.max((Math.max(...lo)-Math.min(...lo))*111320*cl, (Math.max(...la)-Math.min(...la))*110540, 8000)*1.25;
+  const lonC=(Math.min(...lo)+Math.max(...lo))/2, latC=(Math.min(...la)+Math.max(...la))/2, k=280/spanM;
+  const P=(lon,lat)=>[180+(lon-lonC)*111320*cl*k, 190-(lat-latC)*110540*k];
   mx.font='600 17px '+MONO; mx.textAlign='center';
   if(M.from&&M.phase!=='done'){ mx.setLineDash([7,6]); mx.strokeStyle='#ff6ad5'; mx.lineWidth=2; mx.beginPath(); mx.moveTo(...P(M.from.lon,M.from.lat)); mx.lineTo(...P(M.to.lon,M.to.lat)); mx.stroke(); mx.setLineDash([]); }
   for(const p of PADS){ const [x,y]=P(p.lon,p.lat); mx.fillStyle=p===M.to?'#ff6ad5':'#5ff0ff'; mx.beginPath(); mx.arc(x,y,6,0,7); mx.fill();
-    mx.fillStyle='#dff6ff'; mx.fillText(p.short,x+(p.id==='BAR'?-22:p.id==='CQ'?24:0),y+(p.id==='SYD'?24:-12)); }
+    mx.fillStyle='#dff6ff'; mx.fillText(p.short,x,y-12); }
   for(const t of TR.list.values()){ const [tx_,ty_]=P(t.lon,t.lat); if(tx_<0||tx_>360||ty_<0||ty_>360) continue; mx.fillStyle=t.live?'#ffd84a':'#5ff0ff'; mx.fillRect(tx_-2.5,ty_-2.5,5,5); }
-  mx.strokeStyle='rgba(255,93,108,.6)'; mx.setLineDash([4,4]); { const [ax,ay]=P(SYD_ARP.lon,SYD_ARP.lat); mx.beginPath(); mx.arc(ax,ay,7000/((lon1-lon0)*111320*Math.cos(rad(33.9)))*340,0,7); mx.stroke(); } mx.setLineDash([]);
+  mx.strokeStyle='rgba(255,93,108,.6)'; mx.setLineDash([4,4]); { const [ax,ay]=P(ARP.lon,ARP.lat); mx.beginPath(); mx.arc(ax,ay,7000*k,0,7); mx.stroke(); } mx.setLineDash([]);
   const [x,y]=P(S.lon,S.lat); mx.save(); mx.translate(x,y); mx.rotate(S.hdg); mx.fillStyle='#ffc454'; mx.beginPath(); mx.moveTo(0,-15); mx.lineTo(9,11); mx.lineTo(0,5); mx.lineTo(-9,11); mx.fill(); mx.restore();
-  mx.fillStyle='#8fb6cc'; mx.fillText('GREATER SYDNEY',180,30);
+  mx.fillStyle='#8fb6cc'; mx.fillText(CITY.region.toUpperCase(),180,30);
   const b=S.pad?S.pad.name:'In flight'; mx.font='14px '+MONO; mx.fillText(b.slice(0,34),180,336);
 }
 
@@ -1389,7 +1449,7 @@ function panels(dt){
     const state={boarding:S.pad===M.from?`Passengers boarding… ${Math.ceil(M.timer)}`:`Fly to ${M.from.short} to pick up`, ready:S.pad===M.from?(!A.cleared?'Requesting take-off clearance from ATC…':TOUCH?'Cleared. Push left stick up.':'Cleared for take-off. Hold Space to lift off.'):`Return to ${M.from.short} for pickup`,
       enroute:`En route · comfort ${Math.round(SC?.comfort??100)}`, done:TOUCH?'Complete.':'Complete. Press N.'}[M.phase];
     if(TOUCH) $('#mission').innerHTML=`<b>${M.from.short} → ${M.to.short} · ${km2} km</b><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
-    else $('#mission').innerHTML=`<h4>Dispatch #${M.n} · ${lightMode}</h4><b>${M.title}</b><small>${M.from.name} → ${M.to.name}</small><small>${km2} km · needs ≈${Math.min(118,need).toFixed(0)} kWh</small><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
+    else $('#mission').innerHTML=`<h4>Dispatch #${M.n} · ${CITY.name}</h4><b>${M.title}</b><small>${M.from.name} → ${M.to.name}</small><small>${km2} km · needs ≈${Math.min(118,need).toFixed(0)} kWh</small><div style="color:var(--a)">${state}${S.kwh<need&&M.phase!=='enroute'&&M.phase!=='done'?'<br>Charge before departure.':''}</div>`;
   }
   const w=[]; const msl=(S.h-geoid)/FT;
   if(!S.onGround){
@@ -1415,7 +1475,7 @@ const WX={ok:false, dir:40, spd:8, gust:12, temp:22, qnh:1015, cloud:20, letter:
 const WIND={e:0,n:0};
 async function fetchWeather(){
   try{
-    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=-33.94&longitude=151.17&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover&wind_speed_unit=kn',{signal:AbortSignal.timeout(8000)});
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${ARP.lat}&longitude=${ARP.lon}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover&wind_speed_unit=kn`,{signal:AbortSignal.timeout(8000)});
     const c=(await r.json()).current;
     Object.assign(WX,{ok:true, dir:(Math.round(c.wind_direction_10m/10)*10)||360, spd:Math.round(c.wind_speed_10m), gust:Math.round(c.wind_gusts_10m), temp:Math.round(c.temperature_2m), qnh:Math.round(c.pressure_msl), cloud:c.cloud_cover});
   }catch(e){ console.warn('weather unavailable, using defaults', e); }
@@ -1429,14 +1489,10 @@ const spoken = t => t.replace(/\{([^}]*)\}/g,(_,x)=>x.split('').map(ch=>ch==='.'
                      .replace(/\bQNH\b/g,'Q N H').replace(/\bATIS\b/g,'atis').replace(/(\d+) ?kt\b/g,'$1 knots');
 const plain = t => t.replace(/[{}]/g,'');
 const CSN = 10+Math.floor(Math.random()*89);
-const CS = `Harbour Air {${CSN}}`;
-const PAD_UNIT={SYD:['Sydney Tower','120.5'], CQ:['Circular Quay Vertiport','122.65'], BAR:['Barangaroo Vertiport','122.85'],
-  PAR:['Parramatta Vertiport','123.15'], WSI:['Western Sydney Tower','118.95'], MAN:['Manly Vertiport','122.35']};
-const APP=['Sydney Approach','124.4'];
-const SYD_ARP={lat:-33.9461, lon:151.1772};
+let CS = `Harbour Air {${CSN}}`;
 const A={};
 function resetATC(){ Object.assign(A,{requested:false, cleared:false, airborne:false, handed:false, landReq:false, landClr:false, assigned:null,
-  devT:0, limT:0, lastDev:-99, lastLim:-99, lastSpd:-99, advised:new Set(), lastAtc:'', unit:M.from?PAD_UNIT[M.from.id]:APP}); setCom(A.unit); }
+  devT:0, limT:0, lastDev:-99, lastLim:-99, lastSpd:-99, advised:new Set(), lastAtc:'', unit:M.from?unitOf(M.from):APP.slice()}); setCom(A.unit); }
 const RADIO={q:[], busy:false, voice:store.get('hh_atcvoice')!=='0', log:[], com:APP, voices:null};
 function setCom(u){ RADIO.com=u; const el=$('#com'); if(el) el.textContent=`COM1 ${u[1]} · ${u[0]}`; }
 function pickVoices(){
@@ -1480,20 +1536,20 @@ function squelch(){
 }
 const clockOf=(p)=>{ const d=enuDelta(S.lon,S.lat,p.lon,p.lat); let c=Math.round(deg(wrap(Math.atan2(d.e,d.n)-S.hdg))/30); c=(c+12)%12; return c||12; };
 const compass=(from,to)=>{ const d=enuDelta(to.lon,to.lat,from.lon,from.lat); return ['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round((Math.atan2(d.e,d.n)/Math.PI*4+8))%8]; };
-const routeAlt=(a,b)=>[a.id,b.id].some(x=>x==='WSI'||x==='PAR')?2500:1500;
+const routeAlt=(a,b)=>dist(a,b)>18000?2500:1500;
 const windCall=()=>`wind {${String(WX.dir).padStart(3,'0')}} degrees ${WX.spd} knots${WX.gust>WX.spd+8?`, gusting ${WX.gust}`:''}`;
 function violation(why, pts){ if(M.phase==='enroute'&&SC){ SC.atc=Math.max(0,(SC.atc??100)-pts); SC.notes['ATC: '+why]=(SC.notes['ATC: '+why]||0)+pts; } toast('ATC: '+why,'r'); }
 
 function requestDeparture(){
   if(A.requested) return; A.requested=true;
-  const u=PAD_UNIT[M.from.id]; setCom(u); A.assigned=routeAlt(M.from,M.to);
+  const u=unitOf(M.from); setCom(u); A.assigned=routeAlt(M.from,M.to);
   tx('pil',`${u[0]}, ${CS}, at ${M.from.name} with ${M.pax} passenger${M.pax>1?'s':''}, information ${WX.letter}, request departure to ${M.to.name}.`);
   tx('atc',`${CS}, ${u[0]}, ${windCall()}, QNH {${WX.qnh}}, cleared for take-off, climb to ${A.assigned} feet, report airborne.`, ()=>{ A.cleared=true; });
   tx('pil',`Cleared for take-off, climbing ${A.assigned} feet, ${CS}.`);
 }
 function requestLanding(){
   if(A.landReq) return; A.landReq=true;
-  const u=PAD_UNIT[M.to.id], km=(dist(M.to,S)/1000).toFixed(0);
+  const u=unitOf(M.to), km=(dist(M.to,S)/1000).toFixed(0);
   if(A.handed) tx('atc',`${CS}, ${M.to.name} traffic is yours, contact ${u[0]} {${u[1]}}.`, ()=>setCom(u));
   tx('pil',`${u[0]}, ${CS}, ${km} kilometres ${compass(S,M.to)} with passengers, request landing pad ${M.to.short}.`, ()=>setCom(u));
   tx('atc',`${CS}, ${u[0]}, ${windCall()}, pad ${M.to.short} clear, cleared to land.`, ()=>{ A.landClr=true; A.assigned=null; });
@@ -1501,7 +1557,7 @@ function requestLanding(){
 }
 function talk(){                       // push-to-talk: the pilot makes whichever call fits the moment
   if(!M.from) return;
-  if(M.phase==='boarding' && S.pad===M.from) return tx('atc',`${CS}, ${PAD_UNIT[M.from.id][0]}, standby, passengers still boarding.`);
+  if(M.phase==='boarding' && S.pad===M.from) return tx('atc',`${CS}, ${unitOf(M.from)[0]}, standby, passengers still boarding.`);
   if(M.phase==='ready' && S.pad===M.from && !A.requested) return requestDeparture();
   if(M.phase==='enroute' && !S.onGround && !A.landReq && dist(M.to,S)<8000) return requestLanding();
   if(A.lastAtc){ tx('pil',`${RADIO.com[0]}, ${CS}, say again.`); tx('atc',A.lastAtc); }
@@ -1510,10 +1566,10 @@ function talk(){                       // push-to-talk: the pilot makes whicheve
 function playATIS(){
   const z=new Date(), hh=String(z.getUTCHours()).padStart(2,'0')+String(z.getUTCMinutes()).padStart(2,'0');
   const cloud=WX.cloud<15?'nil significant cloud':WX.cloud<50?'few cloud at 3000 feet':WX.cloud<85?'broken cloud at 2500 feet':'overcast at 2000 feet';
-  tx('atis',`Sydney information ${WX.letter}, time {${hh}} zulu. ${windCall()}. Visibility greater than 10 kilometres, ${cloud}. Temperature ${WX.temp}. QNH {${WX.qnh}}. Air taxi corridors active, 500 feet above ground to 3000 feet. Sydney control zone above 1000 feet requires clearance. Acknowledge information ${WX.letter} on first contact.${WX.ok?'':' (Live weather unavailable, values estimated.)'}`, null, 100);
+  tx('atis',`${CITY.atis} information ${WX.letter}, time {${hh}} zulu. ${windCall()}. Visibility greater than 10 kilometres, ${cloud}. Temperature ${WX.temp}. QNH {${WX.qnh}}. Air taxi corridors active, 500 feet above ground to 3000 feet. ${CITY.name} control zone above 1000 feet requires clearance. Acknowledge information ${WX.letter} on first contact.${WX.ok?'':' (Live weather unavailable, values estimated.)'}`, null, 100);
 }
 function atcOnTakeoff(){
-  if(!A.cleared){ tx('atc',`${CS}, ${PAD_UNIT[M.from.id][0]}, you departed without a take-off clearance. Possible pilot deviation, maintain ${routeAlt(M.from,M.to)} feet and call us after landing.`); violation('departed without clearance', 25); A.cleared=true; A.requested=true; }
+  if(!A.cleared){ tx('atc',`${CS}, ${unitOf(M.from)[0]}, you departed without a take-off clearance. Possible pilot deviation, maintain ${routeAlt(M.from,M.to)} feet and call us after landing.`); violation('departed without clearance', 25); A.cleared=true; A.requested=true; }
   A.assigned=A.assigned||routeAlt(M.from,M.to);
 }
 function atcOnLanded(pad){
@@ -1531,9 +1587,9 @@ function updateATC(dt){
     const msl=(S.h-SPEC.gear-geoid)/FT, dFrom=dist(M.from,S), dTo=dist(M.to,S);
     if(!A.airborne && S.agl>45){ A.airborne=true; tx('pil',`${RADIO.com[0]}, ${CS}, airborne, climbing ${A.assigned} feet.`); }
     if(!A.handed && dFrom>2500 && dTo>4000){ A.handed=true; const u=RADIO.com;
-      tx('atc',`${CS}, contact Sydney Approach {${APP[1]}}, good day.`);
+      tx('atc',`${CS}, contact ${APP[0]} {${APP[1]}}, good day.`);
       tx('pil',`Approach {${APP[1]}}, ${CS}.`, ()=>setCom(APP));
-      tx('atc',`${CS}, Sydney Approach, radar contact, maintain ${A.assigned} feet, ${trafficPhrase()}.`); }
+      tx('atc',`${CS}, ${APP[0]}, radar contact, maintain ${A.assigned} feet, ${trafficPhrase()}.`); }
     if(!A.landReq && dTo<3500) requestLanding();
     // altitude assignment
     if(A.assigned && A.handed && !A.landReq){
@@ -1557,10 +1613,10 @@ function updateATC(dt){
 }
 function limits(){                     // altitude limits in feet MSL for where the aircraft is now
   const msl=(S.h-SPEC.gear-geoid)/FT, ground=msl-Math.max(0,S.agl)/FT;
-  const nearPad=PADS.some(p=>dist(p,S)<1500), inCTR=dist(SYD_ARP,S)<7000;
-  const sydLeg=M.from&&(M.from.id==='SYD'||M.to?.id==='SYD');
+  const nearPad=PADS.some(p=>dist(p,S)<1500), inCTR=dist(ARP,S)<7000;
+  const sydLeg=M.from&&(M.from.airport||M.to?.airport);
   let hi=3000, zone='air taxi corridor';
-  if(inCTR){ hi = sydLeg&&A.cleared ? 1500 : 1000; zone='Sydney control zone'; }
+  if(inCTR){ hi = sydLeg&&A.cleared ? 1500 : 1000; zone=`${CITY.name} control zone`; }
   return {lo:nearPad?0:500, loMsl:nearPad?ground:ground+500, hi, zone, nearPad, inCTR};
 }
 const AIRLINE={QFA:'Qantas',QLK:'Q-Link',VOZ:'Velocity',JST:'Jetstar',RXA:'Rex',UAE:'Emirates',SIA:'Singapore',ANZ:'New Zealand',CPA:'Cathay',
@@ -1580,24 +1636,24 @@ function chatter(){
   if(!list.length) return;
   const t=list[Math.floor(Math.random()*list.length)], who=csSay(t.cs), ft=Math.round((t.alt-geoid)/FT/100)*100;
   let atc, rb;
-  if(t.heli){ atc=`${who}, Sydney, maintain ${Math.max(500,ft)} feet in the harbour lane, report overhead the bridge.`; rb=`Maintain ${Math.max(500,ft)}, wilco, ${who}.`; }
-  else if(t.kind==='evtol'){ atc=`${who}, Sydney Approach, traffic is ${CS}, maintain ${ft} feet.`; rb=`Maintain ${ft}, traffic in sight, ${who}.`; }
+  if(t.heli){ atc=`${who}, ${CITY.name}, maintain ${Math.max(500,ft)} feet in the helicopter lane, report clear of the control zone.`; rb=`Maintain ${Math.max(500,ft)}, wilco, ${who}.`; }
+  else if(t.kind==='evtol'){ atc=`${who}, ${APP[0]}, traffic is ${CS}, maintain ${ft} feet.`; rb=`Maintain ${ft}, traffic in sight, ${who}.`; }
   else if(t.vs<-2){ const tgt=Math.max(2000,Math.floor((ft-2000)/1000)*1000); atc=`${who}, descend to ${tgt} feet, QNH {${WX.qnh}}.`; rb=`Descend ${tgt}, QNH {${WX.qnh}}, ${who}.`; }
   else if(t.vs>2){ const tgt=Math.min(36000,Math.ceil((ft+4000)/1000)*1000); atc=`${who}, climb to ${tgt>10000?'flight level '+Math.round(tgt/100):tgt+' feet'}.`; rb=`Climb ${tgt>10000?'flight level '+Math.round(tgt/100):tgt}, ${who}.`; }
   else { const hdg=String(Math.round(deg(t.trk)/10)*10||360).padStart(3,'0'); atc=`${who}, maintain present heading {${hdg}}, expect higher shortly.`; rb=`Heading {${hdg}}, ${who}.`; }
   tx('atc',atc,null,200); tx('oth',rb);
 }
 
-/* ══════════ live radio stations (radio-browser.info directory, Sydney / NSW) ══════════ */
+/* ══════════ live radio stations (radio-browser.info directory, local to the chosen city) ══════════ */
 const FM={list:[], i:0, el:null, on:false, name:'', tries:0, ducked:false};
 async function loadStations(){
   if(FM.list.length) return;
   const q=s=>`/json/stations/search?${s}&hidebroken=true&order=clickcount&reverse=true&limit=80`;
   for(const host of ['de1','fi1','at1','nl1','de2']){
     try{
-      let r=await fetch(`https://${host}.api.radio-browser.info${q('countrycode=AU&state=New%20South%20Wales')}`,{signal:AbortSignal.timeout(7000)});
+      let r=await fetch(`https://${host}.api.radio-browser.info${q(`countrycode=${CITY.cc}${CITY.state?'&state='+encodeURIComponent(CITY.state):''}`)}`,{signal:AbortSignal.timeout(7000)});
       let l=(await r.json()).filter(s=>/^https:/.test(s.url_resolved)&&/MP3|AAC/i.test(s.codec));
-      if(l.length<5){ r=await fetch(`https://${host}.api.radio-browser.info${q('countrycode=AU')}`,{signal:AbortSignal.timeout(7000)}); l=l.concat((await r.json()).filter(s=>/^https:/.test(s.url_resolved)&&/MP3|AAC/i.test(s.codec))); }
+      if(l.length<5){ r=await fetch(`https://${host}.api.radio-browser.info${q(`countrycode=${CITY.cc}`)}`,{signal:AbortSignal.timeout(7000)}); l=l.concat((await r.json()).filter(s=>/^https:/.test(s.url_resolved)&&/MP3|AAC/i.test(s.codec))); }
       const seen=new Set(); FM.list=l.filter(s=>!seen.has(s.name)&&seen.add(s.name)).slice(0,40);
       if(FM.list.length) return;
     }catch(e){ console.warn('radio directory', host, e); }
@@ -1631,7 +1687,7 @@ function trafficSources(lat,lon){ return [
     j=>(j.states||[]).map(s=>({hex:s[0], flight:s[1], lon:s[5], lat:s[6], alt_baro:s[8]?'ground':(s[7]??s[13])/FT, gs:(s[9]||0)/KT, track:s[10]||0, baro_rate:(s[11]||0)/FT*60}))]
 ]; }
 async function fetchTraffic(){
-  const lat=S.lat||-33.87, lon=S.lon||151.2, src=trafficSources(lat,lon);
+  const lat=S.lat||ARP.lat, lon=S.lon||ARP.lon, src=trafficSources(lat,lon);
   for(let k=0;k<src.length;k++){
     const [name,url,parse]=src[(TR.srcIdx+k)%src.length];
     try{
@@ -1668,7 +1724,7 @@ function initSimTraffic(){
   ops.forEach((cs,i)=>{ const t={id:'S'+i, cs:plain(cs), kind:'evtol', sim:'taxi', live:false, e:{lat:0,lon:0,alt:0}};
     simLeg(t); const f=.15+.2*i; const d=enuDelta(t.from.lon,t.from.lat,t.to.lon,t.to.lat);
     Object.assign(t,offset(t.from.lon,t.from.lat,d.e*f,d.n*f)); t.alt=geoid+(routeAlt(t.from,t.to)+(i%2?500:0))*FT; t.ph='cruise'; t.gs=105*KT; TR.list.set(t.id,t); });
-  [['Rescue {21}',-33.855,151.235,2200,900],['Heli Tour {4}',-33.80,151.29,1300,700],['Police {1}',-33.88,151.18,1800,1200]].forEach(([cs,lat,lon,r,ft],i)=>{
+  [['Rescue {21}',PADS[1],2200,900],['Heli Tour {4}',PADS[2],1300,700],['Police {1}',PADS[5]||PADS[3],1800,1200]].map(([cs,p,r,ft])=>{ const o=offset(p.lon,p.lat,600,-400); return [cs,o.lat,o.lon,r,ft]; }).forEach(([cs,lat,lon,r,ft],i)=>{
     TR.list.set('H'+i,{id:'H'+i, cs:plain(cs), kind:'heli', heli:true, sim:'orbit', live:false, e:{lat:0,lon:0,alt:0}, c:{lat,lon}, r, a:i*2, lat, lon, alt:geoid+ft*FT, gs:70*KT, vs:0, trk:0}); });
 }
 function ensureSimAirliners(){
@@ -1676,10 +1732,10 @@ function ensureSimAirliners(){
   const names=['QFA{431}','VOZ{853}','JST{512}','QFA{1}','UAE{412}'];
   names.forEach((n,i)=>{ const t={id:'J'+i, cs:plain(n), kind:'jet', simJet:true, sim:i%2?'dep':'arr', live:false, e:{lat:0,lon:0,alt:0}, prog:i*.2}; resetJet(t); TR.list.set(t.id,t); });
 }
-function resetJet(t){                 // SYD runway 16R/34L, 3° approach from the north, departures to the south over Botany Bay
-  const k=t.prog||0; t.prog=0;
-  if(t.sim==='arr'){ const d0=32000*(1-k); const o=offset(SYD_ARP.lon,SYD_ARP.lat,Math.sin(rad(335))*d0,Math.cos(rad(335))*d0); Object.assign(t,o,{trk:rad(155),gs:150*KT,vs:-150*KT*Math.tan(rad(3)),alt:geoid+d0*Math.tan(rad(3))+15}); }
-  else { const d0=26000*k; const o=offset(SYD_ARP.lon,SYD_ARP.lat,Math.sin(rad(155))*d0,Math.cos(rad(155))*d0); Object.assign(t,o,{trk:rad(155),gs:170*KT,vs:8,alt:geoid+40+d0*.09}); }
+function resetJet(t){                 // main airport runway: 3° approach, departures straight out
+  const k=t.prog||0, rw=CITY.rwy, back=(rw+180)%360; t.prog=0;
+  if(t.sim==='arr'){ const d0=32000*(1-k); const o=offset(ARP.lon,ARP.lat,Math.sin(rad(back))*d0,Math.cos(rad(back))*d0); Object.assign(t,o,{trk:rad(rw),gs:150*KT,vs:-150*KT*Math.tan(rad(3)),alt:geoid+d0*Math.tan(rad(3))+15}); }
+  else { const d0=26000*k; const o=offset(ARP.lon,ARP.lat,Math.sin(rad(rw))*d0,Math.cos(rad(rw))*d0); Object.assign(t,o,{trk:rad(rw),gs:170*KT,vs:8,alt:geoid+40+d0*.09}); }
 }
 function simStep(t,dt){
   if(t.sim==='orbit'){ t.a+=t.gs/t.r*dt; const o=offset(t.c.lon,t.c.lat,Math.sin(t.a)*t.r,Math.cos(t.a)*t.r); t.trk=t.a+Math.PI/2; t.lat=o.lat; t.lon=o.lon; return; }
@@ -1691,7 +1747,7 @@ function simStep(t,dt){
     if(t.ph==='down'){ t.gs=Math.max(4,Math.min(t.gs,r/25)); t.vs=-Math.max(.5,(t.alt-t.to.h-10)/Math.max(r/Math.max(t.gs,1),10)); if(r<20||t.alt<t.to.h+8){ simLeg(t); return; } }
     t.alt+=t.vs*dt;
   }
-  else if(t.simJet){ t.alt+=t.vs*dt; if(t.sim==='arr'&&t.alt<geoid+20) resetJet(t); if(t.sim==='dep'&&(t.alt>geoid+3000||dist(SYD_ARP,t)>30000)) resetJet(t); }
+  else if(t.simJet){ t.alt+=t.vs*dt; if(t.sim==='arr'&&t.alt<geoid+20) resetJet(t); if(t.sim==='dep'&&(t.alt>geoid+3000||dist(ARP,t)>30000)) resetJet(t); }
   const o=offset(t.lon,t.lat,Math.sin(t.trk)*t.gs*dt,Math.cos(t.trk)*t.gs*dt); t.lat=o.lat; t.lon=o.lon;
 }
 function trafficGLBs(){
@@ -1784,7 +1840,6 @@ let paused=false, quality=true;
 function command(code){
   if(code==='KeyC'){ camMode=CAMS[(CAMS.indexOf(camMode)+1)%CAMS.length]; zoom=camMode==='orbit'?22:24; look.h=look.p=0;
     toast('Camera: '+camMode+(camMode==='orbit'?(TOUCH?' (drag, pinch)':' (drag to orbit, wheel to zoom)'):inside()?' (drag to look around)':''),'c'); }
-  else if(code==='KeyL'){ setLighting(LIGHTS[(LIGHTS.indexOf(lightMode)+1)%3]); toast('Lighting: '+lightMode,'c'); }
   else if(code==='KeyH' && !S.onGround){ S.autoHover=!S.autoHover; toast(S.autoHover?'Auto-hover: decelerating and holding height':'Auto-hover off','g'); }
   else if(code==='KeyN'){ if(S.onGround) newMission(); else toast('Land before requesting a new mission'); }
   else if(code==='KeyM'){ muted=!muted; fmVolume(); if(muted) window.speechSynthesis?.cancel(); }
@@ -1852,12 +1907,12 @@ function buildTouch(){
   button(bar,'CAM',()=>command('KeyC'));
   button(bar,'MENU',()=>sheet.classList.toggle('hidden'));
   const item=(label,fn)=>button(sheet,label,()=>{ sheet.classList.add('hidden'); fn(); });
-  item('Time of day',()=>command('KeyL')); item('New mission',()=>command('KeyN'));
+  item('New mission',()=>command('KeyN')); item('Change city',()=>changeToken(true));
   item('Reset to pad',()=>command('Backspace')); item('Graphics',()=>command('KeyG'));
   item('Sound on/off',()=>command('KeyM')); item('Pause / resume',()=>command('KeyP'));
   item('Live radio on/off',()=>command('KeyJ')); item('Next station',()=>command('KeyK'));
   item('ATIS weather',()=>command('KeyI')); item('ATC voice on/off',()=>command('KeyV'));
-  item('Real Sydney ATC (LiveATC)',()=>window.open('https://www.liveatc.net/search/?icao=YSSY','_blank','noopener'));
+  item('Real ATC audio (LiveATC)',()=>window.open('https://www.liveatc.net/search/?icao='+CITY.icao,'_blank','noopener'));
   if(document.documentElement.requestFullscreen) item('Full screen',()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{}); });
   item('Controls help',()=>$('#help').style.display='flex');
   item('Change token',()=>{ if(confirm('Remove the saved token and go back to the start screen?')) changeToken(); });
@@ -1869,7 +1924,7 @@ function releaseInputs(){ keys.clear(); releaseAll.forEach(f=>f()); }
 
 /* ══════════ device care ══════════ */
 function saveToken(t){ if(!CONFIG.ionToken && t){ store.set('hh_token',t); if(store.get('hh_token')!==t) status('This browser is blocking storage (private mode?), so the token cannot be remembered.'); navigator.storage?.persist?.(); } }
-function changeToken(){ store.del('hh_token'); location.href=location.pathname+'?setup'; }
+function changeToken(keep){ if(keep!==true) store.del('hh_token'); location.href=location.pathname+'?setup'; }
 let wake=null;
 async function keepAwake(){ try{ wake=await navigator.wakeLock?.request('screen'); }catch{} }
 function deviceCare(){
@@ -1887,6 +1942,7 @@ function deviceCare(){
 /* ══════════ main ══════════ */
 async function start(token){
   $('#go').disabled=$('#demo').disabled=true;
+  setCity($('#city').value); store.set('hh_city',CITY_ID);
   try{
     await initWorld(token, $('#imagery').value, $('#assetId').value, $('#world').value, $('#gkey').value.trim());
     store.set('hh_imagery',$('#imagery').value); store.set('hh_asset',$('#assetId').value); store.set('hh_world',$('#world').value);
@@ -1906,7 +1962,7 @@ async function start(token){
     for(let i=0;i<6;i++) names.push('tilt'+i,'spin'+i,'discT'+i,'lift'+i,'discL'+i);
     for(const n of names){ nodes[n]=plane.getNode(n); rest[n]=C.Matrix4.getTranslation(nodes[n].originalMatrix,new C.Cartesian3()); }
     placeAt(PADS[0]); camHdg=S.hdg;
-    setLighting('golden'); bindInput(); deviceCare(); newMission();
+    setLighting(); bindInput(); deviceCare(); newMission();
     if(store.get('hh_lowgfx')==='1') command('KeyG');
     if(worldNote && worldNote!=='Google 3D') toast('World: '+worldNote,'a');
     setCom(RADIO.com);
@@ -1934,6 +1990,9 @@ async function start(token){
 const savedToken = CONFIG.ionToken || store.get('hh_token') || '';
 $('#token').value=savedToken;
 $('#imagery').value=store.get('hh_imagery')||'ion'; $('#assetId').value=store.get('hh_asset')||'';
+for(const [id,c] of Object.entries(CITIES)){ const o=document.createElement('option'); o.value=id; o.textContent=c.name; $('#city').appendChild(o); }
+$('#city').value=new URLSearchParams(location.search).get('city')||store.get('hh_city')||'sydney'; if(!$('#city').value) $('#city').value='sydney';
+$('#cityName').textContent=CITIES[$('#city').value]?.name||'your city';
 $('#world').value=store.get('hh_world')||'google'; $('#gkey').value=store.get('hh_gkey')||'';
 const showAsset=()=>$('#assetId').classList.toggle('hidden',$('#imagery').value!=='asset');
 $('#imagery').onchange=showAsset; showAsset();
